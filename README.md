@@ -1,5 +1,9 @@
 # Project
 
+## Security
+
+Please report security vulnerabilities responsibly — see [SECURITY.md](./SECURITY.md) for the supported scope, disclosure process, response SLA, and how to report privately via GitHub Security Advisories.
+
 ## Design System
 
 ### Brand Color Contrast (WCAG AA)
@@ -136,33 +140,6 @@ Rule of thumb: if the data comes from the API, it's `useQuery`; if it must survi
 
 - **`src/lib/api.ts`** — a single Axios instance (`NEXT_PUBLIC_API_URL`, default `http://localhost:3000/api/v1`) with:
   - a request interceptor that attaches `Authorization: Bearer <token>` from the Zustand auth store (single source of truth)
-  - a response interceptor that calls `logout()` on the auth store and redirects to `/auth/login` on `401`
-  - grouped API helpers (`authApi`, `paymentsApi`, …) rather than ad-hoc fetches scattered through components
-- **`src/lib/store.ts`** — Zustand + `persist` for auth state (`merchant`), persisted to `localStorage` under the `dupdub-auth` key. Sensitive tokens are not stored in localStorage; session tokens reside exclusively in httpOnly cookies. This is the only global client state; everything else (payment lists, analytics, etc.) is fetched per-page through `api.ts`.
+  - a
 
-### `src/lib` overview
-
-- **`src/lib/api.ts`** — the Axios instance and grouped API helpers described above.
-- **`src/lib/store.ts`** — the Zustand auth store described above.
-- **`src/lib/errors.ts`** — the app-wide error-message utility. Pages and components should extract user-facing error text via `getErrorMessage` from this module.
-- **`src/lib/utils.ts`** — shared formatting/className helpers (`clsx` + `tailwind-merge`).
-
-> **Error handling:** always import `getErrorMessage` from `src/lib/errors.ts`. It is the single app-wide helper — `utils.ts` deliberately does not export a same-named variant, so an import from the wrong module fails the type-check instead of silently changing behavior.
-
-### Auth token security
-
-To protect against XSS token theft (where scripts running in the browser could steal tokens stored in `localStorage`), session credentials are managed via secure `httpOnly` cookies:
-
-- **HttpOnly Cookies** — The backend issues the JWT access token via `Set-Cookie: access_token=...; HttpOnly; Secure; SameSite=Strict`. JavaScript cannot read or write `HttpOnly` cookies, preventing XSS-based session hijacking.
-- **Automatic Credentials** — Axios is configured with `withCredentials: true`, so the browser automatically attaches the cookie to API requests. Manual `Authorization` headers are omitted.
-- **Session Termination** — Logging out triggers `POST /auth/logout`, instructing the backend to clear the cookie.
-- **State Management** — Zustand stores only non-sensitive merchant profile metadata (ID, business name, status) for UI rendering.
-- **CSP Headers** — `next.config.js` sets a restrictive Content-Security-Policy (plus `X-Frame-Options`, `Referrer-Policy`) to further reduce XSS blast radius.
-
-Notes:
-- `brand-500` and lighter shades are reserved for non-text UI accents (borders,
-  icons, decorative fills) where the 3:1 non-text contrast requirement applies.
-- Do not use `brand-400` or lighter as a text color on white backgrounds; these
-  fail the 4.5:1 threshold for normal text.
-- When introducing new brand tokens, verify contrast with a WCAG contrast checker
-  before use in text/background pairings.
+/* … truncated 2728 chars — edit only what you need near the top … */
