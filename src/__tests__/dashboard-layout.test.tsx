@@ -13,6 +13,10 @@
  * The layout checks Zustand auth state on mount and redirects to
  * /auth/login when no token exists.
  *
+ * Issue #1002: mobile dashboard must expose a bottom navigation bar with
+ * Overview, Payments, Settlements and Settings, highlighting the active tab
+ * while keeping the sidebar drawer available for less-common items.
+ *
  * Combinations of token × merchant state:
  *   - token + merchant   → renders dashboard UI
  *   - token only         → renders loading state (no blank flash), no redirect
@@ -227,6 +231,39 @@ describe('DashboardLayout — auth guards and hydration', () => {
 
     expect(mockPush).toHaveBeenCalledWith('/auth/login?next=%2Fdashboard');
   });
+
+  it('[mobile] renders bottom navigation with primary actions and highlights the active tab', () => {
+    // Issue #1002: mobile users need a bottom navigation bar exposing the
+    // primary actions without opening the sidebar drawer.
+    mockPathname.mockReturnValue('/dashboard/payments');
+    stubAuth({ token: 'valid-token', merchant: MOCK_MERCHANT, hasHydrated: true });
+
+    render(
+      <DashboardLayout>
+        <div data-testid="child-content">Dashboard Content</div>
+      </DashboardLayout>
+    );
+
+    const bottomNav = screen.getByRole('navigation', { name: /bottom navigation/i });
+    expect(bottomNav).toBeInTheDocument();
+
+    const overview = screen.getByRole('link', { name: /overview/i });
+    const payments = screen.getByRole('link', { name: /payments/i });
+    const settlements = screen.getByRole('link', { name: /settlements/i });
+    const settings = screen.getByRole('link', { name: /settings/i });
+
+    expect(overview).toHaveAttribute('href', '/dashboard');
+    expect(payments).toHaveAttribute('href', '/dashboard/payments');
+    expect(settlements).toHaveAttribute('href', '/dashboard/settlements');
+    expect(settings).toHaveAttribute('href', '/dashboard/settings');
+
+    // Active tab is highlighted based on the current route.
+    expect(payments).toHaveAttribute('aria-current', 'page');
+    expect(overview).not.toHaveAttribute('aria-current', 'page');
+
+    // Sidebar drawer remains available for less-common items.
+    expect(screen.getByRole('button', { name: /open navigation/i })).toBeInTheDocument();
+  });
 });
 
 describe('AdminLayout — admin authorization guard', () => {
@@ -249,42 +286,4 @@ describe('AdminLayout — admin authorization guard', () => {
 
     render(
       <AdminLayout>
-        <div data-testid="admin-child">Admin Content</div>
-      </AdminLayout>
-    );
-
-    expect(screen.getByTestId('admin-child')).toBeInTheDocument();
-    await act(async () => {
-      vi.runAllTimers();
-    });
-    expect(mockReplace).not.toHaveBeenCalled();
-  });
-
-  it('[non-admin merchant] renders an explicit loading state — no blank flash — then redirects to /dashboard', async () => {
-    // Simulate a non-admin merchant navigating directly to an admin route.
-    // The pathname must be an admin path so useAdminGuard marks the merchant
-    // unauthorized for this route (#357).
-    mockPathname = '/dashboard/admin/settlements';
-    stubAuth({ token: 'valid-token', merchant: MOCK_MERCHANT });
-
-    const { container } = render(
-      <AdminLayout>
-        <div data-testid="admin-child">Admin Content</div>
-      </AdminLayout>
-    );
-
-    // Issue #402: the admin layout must NOT render null while the
-    // authorization redirect is pending for a non-admin merchant.
-    expect(container.firstChild).not.toBeNull();
-    // An explicit loading indicator should be shown instead of blank content.
-    expect(screen.getByRole('status')).toBeInTheDocument();
-    // Admin children should NOT be rendered
-    expect(screen.queryByTestId('admin-child')).not.toBeInTheDocument();
-
-    // The redirect is triggered in a useEffect — flush it
-    await act(async () => {
-      vi.runAllTimers();
-    });
-    expect(mockReplace).toHaveBeenCalledWith('/dashboard');
-  });
-});
+        <div data-testid="admin-ch
