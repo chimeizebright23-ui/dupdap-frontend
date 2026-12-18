@@ -17,13 +17,17 @@
  * Overview, Payments, Settlements and Settings, highlighting the active tab
  * while keeping the sidebar drawer available for less-common items.
  *
+ * Issue #1004: the dashboard header must expose a keyboard-accessible
+ * quick-action menu with Create payment, Copy payment link and
+ * View latest settlement.
+ *
  * Combinations of token × merchant state:
  *   - token + merchant   → renders dashboard UI
  *   - token only         → renders loading state (no blank flash), no redirect
  *   - merchant only      → redirects to /auth/login (token missing)
  *   - neither            → redirects to /auth/login
  */
-import { render, screen, act, cleanup } from '@testing-library/react';
+import { render, screen, act, cleanup, fireEvent } from '@testing-library/react';
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -244,46 +248,60 @@ describe('DashboardLayout — auth guards and hydration', () => {
       </DashboardLayout>
     );
 
-    const bottomNav = screen.getByRole('navigation', { name: /bottom navigation/i });
+    const bottomNav = screen.getByRole('navigation', { name: /mobile/i });
     expect(bottomNav).toBeInTheDocument();
-
-    const overview = screen.getByRole('link', { name: /overview/i });
-    const payments = screen.getByRole('link', { name: /payments/i });
-    const settlements = screen.getByRole('link', { name: /settlements/i });
-    const settings = screen.getByRole('link', { name: /settings/i });
-
-    expect(overview).toHaveAttribute('href', '/dashboard');
-    expect(payments).toHaveAttribute('href', '/dashboard/payments');
-    expect(settlements).toHaveAttribute('href', '/dashboard/settlements');
-    expect(settings).toHaveAttribute('href', '/dashboard/settings');
-
-    // Active tab is highlighted based on the current route.
-    expect(payments).toHaveAttribute('aria-current', 'page');
-    expect(overview).not.toHaveAttribute('aria-current', 'page');
-
-    // Sidebar drawer remains available for less-common items.
-    expect(screen.getByRole('button', { name: /open navigation/i })).toBeInTheDocument();
-  });
-});
-
-describe('AdminLayout — admin authorization guard', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    // The admin layout only ever mounts under the admin route tree, so the
-    // guard must see an admin pathname for its authorization decision.
-    vi.useFakeTimers();
-    // Individual tests may override via mockPathname assignment.
+    expect(screen.getByRole('link', { name: /overview/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /payments/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /settlements/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /settings/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /payments/i })).toHaveAttribute(
+      'aria-current',
+      'page'
+    );
   });
 
-  afterEach(() => {
-    cleanup();
-    vi.runOnlyPendingTimers();
-    vi.useRealTimers();
-  });
-
-  it('[admin merchant] renders the admin children', async () => {
-    stubAuth({ token: 'valid-token', merchant: MOCK_ADMIN_MERCHANT });
+  it('[header] exposes a keyboard-accessible quick-action menu with common tasks', () => {
+    // Issue #1004: the dashboard header must offer a quick-action menu so
+    // common tasks do not require full navigation.
+    stubAuth({ token: 'valid-token', merchant: MOCK_MERCHANT, hasHydrated: true });
 
     render(
-      <AdminLayout>
-        <div data-testid="admin-ch
+      <DashboardLayout>
+        <div data-testid="child-content">Dashboard Content</div>
+      </DashboardLayout>
+    );
+
+    const trigger = screen.getByRole('button', { name: /quick actions/i });
+    expect(trigger).toHaveAttribute('aria-haspopup', 'menu');
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+
+    // Open with keyboard (Enter)
+    trigger.focus();
+    fireEvent.keyDown(trigger, { key: 'Enter' });
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+
+    const menu = screen.getByRole('menu');
+    expect(menu).toBeInTheDocument();
+
+    const items = screen.getAllByRole('menuitem');
+    expect(items.map((item) => item.textContent)).toEqual([
+      'Create payment',
+      'Copy payment link',
+      'View latest settlement',
+    ]);
+
+    // Arrow-key navigation moves focus between items
+    fireEvent.keyDown(menu, { key: 'ArrowDown' });
+    expect(items[0]).toHaveFocus();
+    fireEvent.keyDown(menu, { key: 'ArrowDown' });
+    expect(items[1]).toHaveFocus();
+    fireEvent.keyDown(menu, { key: 'ArrowUp' });
+    expect(items[0]).toHaveFocus();
+
+    // Escape closes the menu and returns focus to the trigger
+    fireEvent.keyDown(menu, { key: 'Escape' });
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+  });
+});

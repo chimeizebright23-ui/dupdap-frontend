@@ -1,4 +1,4 @@
-import { render, screen, cleanup } from '@testing-library/react';
+import { render, screen, cleanup, fireEvent } from '@testing-library/react';
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -118,5 +118,66 @@ describe('DashboardLayout — nav active state (#358)', () => {
     renderAt('/dashboard/admin/settlements');
     // The link is filtered out of the nav entirely for non-admin merchants.
     expect(screen.queryByText('Admin Settlements')).not.toBeInTheDocument();
+  });
+});
+
+describe('DashboardLayout — header quick-action menu (#1004)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockPathname = '/dashboard';
+    stubAuth();
+  });
+
+  afterEach(cleanup);
+
+  const renderDashboard = () => {
+    render(
+      <DashboardLayout>
+        <div data-testid="child-content">Content</div>
+      </DashboardLayout>
+    );
+  };
+
+  it('renders the quick-action menu items when opened', () => {
+    renderDashboard();
+    const trigger = screen.getByRole('button', { name: /quick actions/i });
+    expect(trigger).toHaveAttribute('aria-haspopup', 'menu');
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+
+    fireEvent.click(trigger);
+
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    const menu = screen.getByRole('menu');
+    expect(menu).toBeInTheDocument();
+    const items = screen.getAllByRole('menuitem').map((el) => el.textContent?.trim());
+    expect(items).toEqual(['Create payment', 'Copy payment link', 'View latest settlement']);
+  });
+
+  it('opens with Enter and closes with Escape, returning focus to the trigger', () => {
+    renderDashboard();
+    const trigger = screen.getByRole('button', { name: /quick actions/i });
+    trigger.focus();
+
+    fireEvent.keyDown(trigger, { key: 'Enter' });
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+  });
+
+  it('supports arrow-key navigation between menu items', () => {
+    renderDashboard();
+    const trigger = screen.getByRole('button', { name: /quick actions/i });
+    fireEvent.click(trigger);
+
+    const items = screen.getAllByRole('menuitem');
+    expect(items[0]).toHaveFocus();
+
+    fireEvent.keyDown(items[0], { key: 'ArrowDown' });
+    expect(items[1]).toHaveFocus();
+
+    fireEvent.keyDown(items[1], { key: 'ArrowUp' });
+    expect(items[0]).toHaveFocus();
   });
 });
