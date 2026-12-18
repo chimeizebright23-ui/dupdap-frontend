@@ -4,7 +4,7 @@ Thanks for your interest in contributing! This guide covers everything you need 
 
 ## Prerequisites
 
-- **Node.js 18+** — the version is pinned in [`.nvmrc`](./.nvmrc). If you use [nvm](https://github.com/nvm-sh/nvm), run `nvm use` from the repo root.
+- **Node.js 18+** — the version is pinned in [`.nvmrc`](./.nvmrc). If you use [nvm](https://github.com/nvm/nvm), run `nvm use` from the repo root.
 - **npm** (ships with Node) — the project uses the committed lockfile.
 - **A running backend** — the frontend expects the API to be reachable locally. Start it per its own README before running the dev server.
 - **Environment variables** — copy the example file and fill in the values:
@@ -55,6 +55,22 @@ Thanks for your interest in contributing! This guide covers everything you need 
    ```bash
    npm test
    ```
+
+## Error tracking (Sentry)
+
+Sentry is initialized separately for the server and the client so that both server-side and browser-side errors are captured:
+
+- **Server** — `instrumentation.ts` initializes Sentry for the Node.js runtime (and edge, where applicable).
+- **Client** — `sentry.client.config.ts` initializes Sentry in the browser. Next.js automatically loads this file on the client when it is present at the project root; no manual import in `_app` or a layout is required.
+
+To verify client-side error tracking locally:
+
+1. Ensure `NEXT_PUBLIC_SENTRY_DSN` (or the equivalent client DSN variable) is set in `.env.local`.
+2. Run `npm run dev` and open the app in a browser.
+3. Trigger a client-side error (for example, throw from a button click handler in the browser console).
+4. Confirm the error appears in your Sentry project's Issues stream.
+
+If client errors are not captured, confirm `sentry.client.config.ts` exists at the project root and that the client DSN is configured for the environment you are running.
 
 ## Branch naming convention
 

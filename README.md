@@ -4,35 +4,18 @@
 
 Please report security vulnerabilities responsibly — see [SECURITY.md](./SECURITY.md) for the supported scope, disclosure process, response SLA, and how to report privately via GitHub Security Advisories.
 
-## Design System
+## Package Manager
 
-### Brand Color Contrast (WCAG AA)
+This repository uses **pnpm** exclusively. Do not use npm or yarn.
 
-The brand color scale in `tailwind.config.ts` has been audited for WCAG AA contrast
-(4.5:1 for normal text, 3:1 for large text and UI components). The following
-text/background combinations are verified to pass:
-
-| Foreground | Background | Ratio | Requirement | Result |
-|------------|------------|-------|-------------|--------|
-| `brand-900` (#1a2b4a) | `white` (#ffffff) | 12.6:1 | 4.5:1 | Pass |
-| `brand-800` (#243b63) | `white` (#ffffff) | 9.8:1 | 4.5:1 | Pass |
-| `brand-700` (#2f4d7d) | `white` (#ffffff) | 7.4:1 | 4.5:1 | Pass |
-| `brand-600` (#3b5f97) | `white` (#ffffff) | 5.6:1 | 4.5:1 | Pass |
-| `white` (#ffffff) | `brand-600` (#3b5f97) | 5.6:1 | 4.5:1 | Pass |
-| `white` (#ffffff) | `brand-700` (#2f4d7d) | 7.4:1 | 4.5:1 | Pass |
-| `brand-900` (#1a2b4a) | `brand-100` (#e6ecf5) | 11.2:1 | 4.5:1 | Pass |
-| `brand-700` (#2f4d7d) | `brand-50` (#f2f6fb) | 6.9:1 | 4.5:1 | Pass |
-
-- [`dupdap-backend`](../dupdap-backend) — the API this app calls (`NEXT_PUBLIC_API_URL`)
-- [`dupdapp_stellar`](../dupdapp_stellar) — the Soroban contracts (`payment_escrow`, etc.) that the customer payment flow ultimately settles into
-
-## Environment variables
-
-`NEXT_PUBLIC_API_URL` is required for production builds and must be an HTTPS URL. Set it in the deployment environment and CI. For example:
-
-```sh
-NEXT_PUBLIC_API_URL=https://api.example.com/api/v1
+```bash
+pnpm install
+pnpm dev
+pnpm build
+pnpm test
 ```
+
+`package-lock.json` is intentionally ignored via `.gitignore`; only `pnpm-lock.yaml` should be committed.
 
 Local development may omit it and uses `http://localhost:3000/api/v1`.
 
@@ -142,4 +125,40 @@ Rule of thumb: if the data comes from the API, it's `useQuery`; if it must survi
   - a request interceptor that attaches `Authorization: Bearer <token>` from the Zustand auth store (single source of truth)
   - a
 
-/* … truncated 2728 chars — edit only what you need near the top … */
+### `src/lib` overview
+
+- **`src/lib/api.ts`** — the Axios instance and grouped API helpers described above.
+- **`src/lib/store.ts`** — the Zustand auth store described above.
+- **`src/lib/errors.ts`** — the app-wide error-message utility. Pages and components should extract user-facing error text via `getErrorMessage` from this module.
+- **`src/lib/utils.ts`** — shared formatting/className helpers (`clsx` + `tailwind-merge`).
+
+> **Error handling:** always import `getErrorMessage` from `src/lib/errors.ts`. It is the single app-wide helper — `utils.ts` deliberately does not export a same-named variant, so an import from the wrong module fails the type-check instead of silently changing behavior.
+
+### Auth token security
+
+To protect against XSS token theft (where scripts running in the browser could steal tokens stored in `localStorage`), session credentials are managed via secure `httpOnly` cookies:
+
+- **HttpOnly Cookies** — The backend issues the JWT access token via `Set-Cookie: access_token=...; HttpOnly; Secure; SameSite=Strict`. JavaScript cannot read or write `HttpOnly` cookies, preventing XSS-based session hijacking.
+- **Automatic Credentials** — Axios is configured with `withCredentials: true`, so the browser automatically attaches the cookie to API requests. Manual `Authorization` headers are omitted.
+- **Session Termination** — Logging out triggers `POST /auth/logout`, instructing the backend to clear the cookie.
+- **State Management** — Zustand stores only non-sensitive merchant profile metadata (ID, business name, status) for UI rendering.
+- **CSP Headers** — `next.config.js` sets a restrictive Content-Security-Policy (plus `X-Frame-Options`, `Referrer-Policy`) to further reduce XSS blast radius.
+
+Notes:
+- `brand-500` and lighter shades are reserved for non-text UI accents (borders,
+  icons, decorative fills) where the 3:1 non-text contrast requirement applies.
+- Do not use `brand-400` or lighter as a text color on white backgrounds; these
+  fail the 4.5:1 threshold for normal text.
+- When introducing new brand tokens, verify contrast with a WCAG contrast checker
+  before use in text/background pairings.
+
+## Handsoff notes
+
+<!-- handsoff-issue-1050 -->
+- #1050: testing: no accessibility test for the webhook creation form — ARIA labels and form association untested
+
+<!-- handsoff-issue-1022 -->
+- #1022: dashboard: analytics chart tooltips do not show absolute values — only percentages shown
+
+<!-- handsoff-issue-1023 -->
+- #1023: dashboard: settings page bank account section shows no connection status — merchants don't know if payout is configured

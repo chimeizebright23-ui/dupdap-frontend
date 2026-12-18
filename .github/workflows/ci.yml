@@ -11,23 +11,32 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
       - uses: actions/setup-node@v4
         with:
           node-version-file: '.nvmrc'
-          cache: 'npm'
+          cache: 'pnpm'
 
       - name: Install dependencies
-        run: npm ci
+        run: pnpm install --frozen-lockfile
+
+      # Fails CI when generated OpenAPI types are out of date (#1008).
+      - name: Verify generated API types are up-to-date
+        run: |
+          npm run generate:types
+          git diff --exit-code -- src/types/generated
 
       - name: Type-check
-        run: npx tsc --noEmit
+        run: pnpm exec tsc --noEmit
 
       - name: Lint
-        run: npm run lint -- --max-warnings=0
+        run: pnpm run lint -- --max-warnings=0
 
-      - run: npx prettier --check .
+      - run: pnpm exec prettier --check .
 
-      - run: npm run verify
+      - run: pnpm run verify
 
       # Fails CI when required production env vars are missing or invalid (#803).
       - name: Validate environment
@@ -37,15 +46,73 @@ jobs:
           NEXT_PUBLIC_API_URL: ${{ vars.NEXT_PUBLIC_API_URL }}
 
       - name: Build
-        run: npm run build
+        run: pnpm run build
 
       - name: Build Storybook
-        run: npm run build-storybook
+        run: pnpm run build-storybook
 
+      # Bundle size guard (#1010): fails CI if a route bundle exceeds its gzip
+      # threshold (main page < 150KB, dashboard < 300KB). Thresholds are
+      # documented in next.config.js.
       - name: Analyze bundle
-        run: npm run analyze
+        run: pnpm run analyze
         env:
           ANALYZE: 'true'
 
+      - name: Save bundle stats artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: bundle-stats
+          path: .next/analyze
+          if-no-files-found: warn
+
       - name: Test
         run: npm test -- --run
+
+  bundle-size:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps
+
+      - name: Build
+        run: npm run build
+        env:
+          NODE_ENV: production
+          NEXT_PUBLIC_API_URL: ${{ vars.NEXT_PUBLIC_API_URL }}
+
+      # Runs the Playwright e2e suite against a local `next start` server
+      # (started by playwright.config.ts webServer). Fails CI on any failure (#1011).
+      - name: Run Playwright tests
+        run: npx playwright test
+        env:
+          NODE_ENV: production
+          NEXT_PUBLIC_API_URL: ${{ vars.NEXT_PUBLIC_API_URL }}
+
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7

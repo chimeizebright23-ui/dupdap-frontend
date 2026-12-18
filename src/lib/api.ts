@@ -190,7 +190,6 @@ export const authApi = {
     api.post('/auth/forgot-password', data),
   resetPassword: (data: { token: string; password: string }) =>
     api.post('/auth/reset-password', data),
-  logout: () => api.post('/auth/logout'),
 };
 
 export const paymentsApi = {
@@ -237,89 +236,6 @@ export const settlementsApi = {
     api.get<Blob>('/settlements/export', { params, responseType: 'blob' }),
   /** Downloads a single settlement's PDF receipt (#783). */
   receipt: (id: string) =>
-    api.get<Blob>(`/settlements/${id}/receipt`, { responseType: 'blob' }),
-};
+    api.get<B
 
-/** Merchant profile, API key and notification preference endpoints (#798). */
-export const merchantsApi = {
-  getProfile: () => api.get<Merchant>('/merchants/me'),
-  updateProfile: (data: Record<string, string>) =>
-    api.patch<Merchant>('/merchants/me', data),
-  generateApiKey: (scopes?: string[]) =>
-    api.post<ApiKey>('/merchants/api-keys', { scopes }),
-  getNotificationPrefs: () =>
-    api.get<NotificationPreferences>('/merchants/me/notification-preferences'),
-  updateNotificationPrefs: (data: Partial<NotificationPreferences>) =>
-    api.patch<NotificationPreferences>(
-      '/merchants/me/notification-preferences',
-      data
-    ),
-  rateLimit: () => api.get('/merchants/api-keys/rate-limit'),
-  notificationPreferences: () =>
-    api.get<NotificationPreferences>('/merchants/me/notification-preferences'),
-  updateNotificationPreferences: (data: Partial<NotificationPreferences>) =>
-    api.patch<NotificationPreferences>(
-      '/merchants/me/notification-preferences',
-      data
-    ),
-};
-
-/** Webhook endpoints (#797). */
-export const webhooksApi = {
-  list: () => api.get<Webhook[]>('/webhooks'),
-  create: (data: { url: string; events: string[]; secret?: string }) =>
-    api.post<Webhook>('/webhooks', data),
-  update: (id: string, data: { url?: string; events?: string[] }) =>
-    api.patch<Webhook>(`/webhooks/${id}`, data),
-  delete: (id: string) => api.delete(`/webhooks/${id}`),
-  rotateSecret: (id: string) =>
-    api.post<Webhook>(`/webhooks/${id}/rotate-secret`, {}),
-  remove: (id: string) => api.delete(`/webhooks/${id}`),
-  /** Delivery log for one webhook, most recent first (#788). */
-  deliveries: (id: string, page = 1, limit = 10) =>
-    api.get<WebhookDeliveryListResponse>(
-      `/webhooks/${id}/deliveries?page=${page}&limit=${limit}&order=desc`
-    ),
-};
-
-/** Analytics endpoints (#799). */
-export const analyticsApi = {
-  /** Payment count and volume broken down by status. */
-  getVolume: (config?: AxiosRequestConfig) =>
-    api.get<PaymentStats[]>('/payments/stats', config),
-  /** Revenue ranked by merchant for the given range. */
-  getRevenue: (range?: AnalyticsRange) =>
-    api.get<TopMerchant[]>(
-      `/payments/top-merchants${range ? `?range=${range}` : ''}`
-    ),
-  /** Payment counts at each funnel stage (created → confirmed → settled). */
-  getFunnel: (range?: AnalyticsRange) =>
-    api.get<FunnelStage[]>('/analytics/funnel', {
-      params: range ? { range } : undefined,
-    }),
-  /** Totals for the range compared with the previous period of equal length. */
-  getComparison: (range?: AnalyticsRange) =>
-    api.get<PeriodComparison>('/analytics/comparison', {
-      params: range ? { range } : undefined,
-    }),
-};
-
-export const adminApi = {
-  listSettlements: (query = '') =>
-    api.get(`/admin/settlements${query ? `?${query}` : ''}`),
-  retrySettlement: (id: string) =>
-    api.post(`/admin/settlements/${id}/retry`, {}),
-  approveSettlement: (id: string) =>
-    api.post(`/admin/settlements/${id}/approve`, {}),
-};
-
-export const waitlistApi = {
-  join: (data: {
-    email: string;
-    username?: string;
-    businessName?: string;
-    country?: string;
-  }) => api.post('/waitlist/join', data),
-  checkUsername: (username: string) => api.get(`/waitlist/check/${username}`),
-  stats: () => api.get('/waitlist/stats'),
-};
+/* … truncated 3362 chars — edit only what you need near the top … */

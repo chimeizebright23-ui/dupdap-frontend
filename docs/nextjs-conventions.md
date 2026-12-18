@@ -39,3 +39,14 @@ Parallel routes (`@slot` folders rendered as props of the parent layout) are not
 ## Note to maintainers on the focus trap (#597)
 
 `useFocusTrap` already exists in `src/lib/useFocusTrap.ts` and is used by `Modal`, `ConfirmDialog` and the dashboard mobile drawer. It implements initial focus, Tab / Shift+Tab cycling and focus restore with a built-in selector, so the `tabbable` dependency was not added.
+
+## Environment variables (`.env.local.example`)
+
+`.env.local.example` documents every variable the app reads, grouped by purpose. Copy it to `.env.local` and fill in the required values. Each entry is annotated with `# REQUIRED` or `# OPTIONAL (default: ...)` so new developers can tell at a glance what must be set.
+
+- **API** — backend base URL and request settings. See `src/lib/api.ts` for how `NEXT_PUBLIC_API_URL` is consumed.
+- **Auth** — session and OAuth credentials. See the auth routes under `src/app/auth` and `src/lib` for usage.
+- **Analytics** — optional telemetry keys; the app runs without them.
+- **Feature Flags** — optional toggles that default to off.
+
+When adding a new variable, add it to the matching group in `.env.local.example` with a `# REQUIRED` or `# OPTIONAL (default: ...)` comment and, for non-obvious vars, a link to the relevant docs.

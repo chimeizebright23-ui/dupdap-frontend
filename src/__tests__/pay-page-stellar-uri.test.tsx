@@ -19,6 +19,23 @@ vi.mock('qrcode.react', () => ({
 
 const mockGetByReference = vi.mocked(paymentsApi.getByReference);
 
+const mockMatchMedia = (matches: boolean) => {
+  Object.defineProperty(window, 'matchMedia', {
+    writable: true,
+    configurable: true,
+    value: vi.fn().mockImplementation((query: string) => ({
+      matches,
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })),
+  });
+};
+
 describe('PayPage — stellarUri construction', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -151,5 +168,60 @@ describe('PayPage — stellarUri construction', () => {
     // "Pay with Freighter" button must not render and the QR fallback must.
     await screen.findByTestId('qrcode');
     expect(screen.queryByTestId('pay-with-freighter')).not.toBeInTheDocument();
+  });
+});
+
+describe('PayPage — mobile deep link (#1037)', () => {
+  const payment = {
+    id: 'pay-006',
+    reference: 'REF-006',
+    amountUsd: 25,
+    amountXlm: 100,
+    status: 'pending',
+    description: 'Mobile deep link',
+    stellarMemo: 'MEMO-MOBILE',
+    stellarDepositAddress: 'GADDRMOBILE0000000000',
+    createdAt: new Date().toISOString(),
+  };
+
+  const expectedUri =
+    'web+stellar:pay?destination=GADDRMOBILE0000000000&amount=100&memo=MEMO-MOBILE&memo_type=text';
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockGetByReference.mockResolvedValue({ data: payment } as any);
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it('renders the deep link anchor on a mobile viewport', async () => {
+    mockMatchMedia(true);
+
+    render(<PayPage params={{ paymentId: 'REF-006' }} />);
+
+    const link = await screen.findByTestId('stellar-deep-link');
+    expect(link).toBeInTheDocument();
+    expect(link.tagName).toBe('A');
+  });
+
+  it('points the deep link href at the payment stellarUri', async () => {
+    mockMatchMedia(true);
+
+    render(<PayPage params={{ paymentId: 'REF-006' }} />);
+
+    const link = await screen.findByTestId('stellar-deep-link');
+    expect(link).toHaveAttribute('href', expectedUri);
+  });
+
+  it('does not render the deep link anchor on a desktop viewport', async () => {
+    mockMatchMedia(false);
+
+    render(<PayPage params={{ paymentId: 'REF-006' }} />);
+
+    await screen.findByTestId('qrcode');
+    expect(screen.queryByTestId('stellar-deep-link')).not.toBeInTheDocument();
   });
 });

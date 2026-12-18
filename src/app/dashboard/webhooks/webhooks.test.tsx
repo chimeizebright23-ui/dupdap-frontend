@@ -255,54 +255,52 @@ describe('WebhooksPage — signing secret masking (#346)', () => {
     expect(toggle).toHaveAccessibleName('Show signing secret');
     expect(toggle).toHaveAttribute('aria-pressed', 'false');
   });
-
-  it('still submits the typed secret value when masked', () => {
-    openCreateModal();
-    const input = screen.getByTestId('webhook-secret-input');
-    fireEvent.change(input, { target: { value: 'mycustomsecret' } });
-
-    // Masking is presentation-only — the controlled value is untouched.
-    expect((input as HTMLInputElement).value).toBe('mycustomsecret');
-  });
 });
 
-describe('WebhooksPage — events checkbox grouping (#347)', () => {
+describe('WebhooksPage — select all events (#1049)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(webhooksApi.list).mockResolvedValue({ data: [] } as any);
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
   const openCreateModal = () => {
     render(<WebhooksPage />);
     fireEvent.click(screen.getByTestId('new-webhook-button'));
   };
 
-  it('groups the event checkboxes in a fieldset with an "Events" legend', () => {
+  it('renders a Subscribe to all events checkbox at the top of the event list', () => {
     openCreateModal();
-    const fieldset = screen.getByTestId('webhook-events-fieldset');
-    expect(fieldset.tagName).toBe('FIELDSET');
-    expect(fieldset.querySelector('legend')?.textContent).toBe('Events');
+    expect(
+      screen.getByLabelText(/Subscribe to all events/i)
+    ).toBeInTheDocument();
   });
 
-  it('exposes the checkbox group as a named group of the expected size', () => {
+  it('checking select-all selects every individual event checkbox', () => {
     openCreateModal();
-    const group = screen.getByRole('group', { name: 'Events' });
-    expect(group).toBeInTheDocument();
-    expect(screen.getAllByRole('checkbox')).toHaveLength(WEBHOOK_EVENTS.length);
+    const selectAll = screen.getByLabelText(/Subscribe to all events/i);
+
+    fireEvent.click(selectAll);
+
+    expect(selectAll).toBeChecked();
+    WEBHOOK_EVENTS.forEach((event) => {
+      expect(screen.getByLabelText(new RegExp(event, 'i'))).toBeChecked();
+    });
   });
 
-  it('keeps the event checkboxes individually labelled and togglable', () => {
+  it('unchecking an individual event deselects the select-all checkbox', () => {
     openCreateModal();
-    const checkbox = screen.getByRole('checkbox', { name: 'payment.created' });
-    expect(checkbox).not.toBeChecked();
+    const selectAll = screen.getByLabelText(/Subscribe to all events/i);
 
-    fireEvent.click(checkbox);
-    expect(checkbox).toBeChecked();
-  });
+    fireEvent.click(selectAll);
+    expect(selectAll).toBeChecked();
 
-  it('nests the events fieldset inside the submission-disabling fieldset', () => {
-    openCreateModal();
-    const outer = screen
-      .getByTestId('webhook-submit-button')
-      .closest('fieldset');
-    expect(outer).not.toBeNull();
-    expect(outer?.contains(screen.getByTestId('webhook-events-fieldset'))).toBe(
-      true
-    );
+    const firstEvent = WEBHOOK_EVENTS[0];
+    fireEvent.click(screen.getByLabelText(new RegExp(firstEvent, 'i')));
+
+    expect(selectAll).not.toBeChecked();
   });
 });

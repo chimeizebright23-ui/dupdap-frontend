@@ -4,6 +4,10 @@
  * focus trap, no focus move into the drawer on open, and no Escape handler —
  * unlike the app's own Modal/ConfirmDialog components.
  *
+ * Issue #993: add explicit coverage for the drawer's open/close state
+ * management (hamburger opens, close button closes, route change closes,
+ * Escape closes).
+ *
  * These tests mount the real layout and assert the drawer behaves as a modal:
  *   - focus moves into the drawer when it opens
  *   - Tab / Shift+Tab cycle within the drawer instead of escaping to the page
@@ -237,5 +241,80 @@ describe('DashboardLayout — mobile nav drawer focus management (#356)', () => 
       screen.queryByRole('dialog', { name: 'Navigation' })
     ).not.toBeInTheDocument();
     expect(mockPush).not.toHaveBeenCalled();
+  });
+});
+
+describe('DashboardLayout — mobile nav drawer open/close state (#993)', () => {
+  beforeEach(() => {
+    mockPathname.mockReturnValue('/dashboard');
+    vi.clearAllMocks();
+    document.body.style.overflow = 'visible';
+    stubAuth();
+  });
+
+  afterEach(() => {
+    cleanup();
+    document.body.style.overflow = 'visible';
+  });
+
+  it('opens the drawer when the hamburger menu is clicked', () => {
+    render(
+      <DashboardLayout>
+        <div data-testid="child-content">Content</div>
+      </DashboardLayout>
+    );
+    expect(
+      screen.queryByRole('dialog', { name: 'Navigation' })
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText('Open navigation'));
+
+    expect(drawer()).toBeInTheDocument();
+  });
+
+  it('closes the drawer when the close button is clicked', () => {
+    openDrawer();
+    expect(drawer()).toBeInTheDocument();
+
+    const closeButton = drawer().querySelector<HTMLElement>(
+      '[aria-label="Close navigation"]'
+    )!;
+    fireEvent.click(closeButton);
+
+    expect(
+      screen.queryByRole('dialog', { name: 'Navigation' })
+    ).not.toBeInTheDocument();
+  });
+
+  it('closes the drawer when the route changes', () => {
+    const view = render(
+      <DashboardLayout>
+        <div data-testid="child-content">Content</div>
+      </DashboardLayout>
+    );
+    fireEvent.click(screen.getByLabelText('Open navigation'));
+    expect(drawer()).toBeInTheDocument();
+
+    mockPathname.mockReturnValue('/dashboard/settings');
+    view.rerender(
+      <DashboardLayout>
+        <div data-testid="child-content">Content</div>
+      </DashboardLayout>
+    );
+
+    expect(
+      screen.queryByRole('dialog', { name: 'Navigation' })
+    ).not.toBeInTheDocument();
+  });
+
+  it('closes the drawer when the Escape key is pressed', () => {
+    openDrawer();
+    expect(drawer()).toBeInTheDocument();
+
+    fireEvent.keyDown(document, { key: 'Escape', code: 'Escape' });
+
+    expect(
+      screen.queryByRole('dialog', { name: 'Navigation' })
+    ).not.toBeInTheDocument();
   });
 });

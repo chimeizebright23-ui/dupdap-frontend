@@ -12,6 +12,7 @@
  * - Optional fields (description, customerEmail, updatedAt) shown when present
  * - Print and Download buttons are present
  * - Receipt is not rendered while payment is still pending
+ * - Settlement dates are labelled as UTC with a local-time tooltip
  */
 import { render, act, screen, waitFor } from '@testing-library/react';
 import React from 'react';
@@ -135,6 +136,19 @@ describe('PayPage — payment receipt view', () => {
       // The Date dt label should appear in the receipt
       expect(screen.getByText('Date')).toBeInTheDocument();
     });
+  });
+
+  it('labels the settlement date as UTC and shows a local-time tooltip', async () => {
+    mockGetByReference.mockResolvedValue({ data: BASE_PAYMENT } as never);
+
+    render(<PayPage params={defaultParams} />);
+    await flushMount();
+
+    const receipt = await screen.findByTestId('payment-receipt');
+    expect(receipt).toHaveTextContent('UTC');
+
+    const utcDate = screen.getByText(/UTC$/);
+    expect(utcDate).toHaveAttribute('title', expect.stringMatching(/^Your time: /));
   });
 
   it('shows the description when present', async () => {

@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { memo, useEffect, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 
 import Modal from '@/components/Modal';
 import { SkeletonList, SkeletonTableRows } from '@/components/Skeleton';
@@ -217,6 +217,12 @@ function SettlementsEmptyState() {
   );
 }
 
+type SettlementTab = 'attention' | 'all';
+
+function needsAttention(s: Settlement): boolean {
+  return s.status === 'PENDING_APPROVAL' || s.status === 'FAILED';
+}
+
 export default function SettlementsPage() {
   const [settlements, setSettlements] = useState<Settlement[]>([]);
   const [total, setTotal] = useState(0);
@@ -229,6 +235,8 @@ export default function SettlementsPage() {
   const [selectedSettlement, setSelectedSettlement] =
     useState<Settlement | null>(null);
   const [linkedPayments, setLinkedPayments] = useState<SettlementPayment[]>([]);
+  const [activeTab, setActiveTab] = useState<SettlementTab>('all');
+  const [tabInitialized, setTabInitialized] = useState(false);
 
   useEffect(() => {
     settlementsApi
@@ -244,210 +252,26 @@ export default function SettlementsPage() {
       .finally(() => setLoading(false));
   }, [page]);
 
-  const showPayments = async (settlement: Settlement) => {
-    setSelectedSettlement(settlement);
-    setPaymentsOpen(true);
-    setPaymentsError('');
-    setLinkedPayments(settlement.payments ?? []);
-    setPaymentsLoading(true);
-    try {
-      const { data } = await settlementsApi.get(settlement.id);
-      const detail = data as Settlement;
-      setLinkedPayments(detail.payments ?? settlement.payments ?? []);
-      setSelectedSettlement(detail);
-    } catch {
-      setPaymentsError("Couldn't load linked payments.");
-      setLinkedPayments(settlement.payments ?? []);
-    } finally {
-      setPaymentsLoading(false);
+  const attentionCount = useMemo(
+    () => settlements.filter(needsAttention).length,
+    [settlements],
+  );
+
+  useEffect(() => {
+    if (!tabInitialized && !loading && attentionCount > 0) {
+      setActiveTab('attention');
+      setTabInitialized(true);
     }
-  };
+  }, [tabInitialized, loading, attentionCount]);
 
-  // Parenthesized explicitly: `total > 20 || page > 1 && <controls>` parses as
-  // `total > 20 || (page > 1 && <controls>)` because && binds tighter than ||,
-  // which short-circuits to the boolean `true` and renders no controls (#338).
-  const showPagination = total > 20 || page > 1;
-  const hasPendingApproval = settlements.some((s) =>
-    isPendingApprovalStatus(s.status)
+  const visibleSettlements = useMemo(
+    () =>
+      activeTab === 'attention'
+        ? settlements.filter(needsAttention)
+        : settlements,
+    [activeTab, settlements],
   );
 
-  return (
-    <div className="p-4 md:p-8">
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">
-          Settlements
-        </h1>
-        <p className="text-sm text-gray-500 mt-1">{total} total settlements</p>
-      </div>
+  const showPayments = async (settl
 
-      {hasPendingApproval && (
-        <div
-          role="status"
-          className="mb-4 rounded-lg border border-orange-200 bg-orange-50 p-4 text-sm text-orange-800"
-        >
-          <p className="font-medium">{PENDING_APPROVAL_MESSAGE}</p>
-          <p className="mt-1">{PENDING_APPROVAL_ETA}</p>
-        </div>
-      )}
-
-      <div className="card">
-        {error ? (
-          <div className="px-6 py-4 text-sm text-red-500">{error}</div>
-        ) : null}
-        {loading ? (
-          <span role="status" aria-live="polite" className="sr-only">
-            Loading settlements…
-          </span>
-        ) : null}
-        {/* Mobile card layout */}
-        <div className="md:hidden divide-y divide-gray-50">
-          {loading ? (
-            <SkeletonList rows={6} />
-          ) : settlements.length === 0 ? (
-            <SettlementsEmptyState />
-          ) : (
-            settlements.map((s) => (
-              <SettlementMobileCard
-                key={s.id}
-                settlement={s}
-                onShowPayments={showPayments}
-              />
-            ))
-          )}
-        </div>
-
-        <div className="hidden md:block overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-gray-50 border-b border-gray-100">
-              <tr>
-                <th className="text-left px-6 py-3 text-xs font-medium text-gray-500 uppercase">
-                  ID
-                </th>
-                <th className="text-left px-6 py-3 text-xs font-medium text-gray-500 uppercase">
-                  Gross (NGN)
-                </th>
-                <th className="text-left px-6 py-3 text-xs font-medium text-gray-500 uppercase">
-                  Fee (NGN)
-                </th>
-                <th className="text-left px-6 py-3 text-xs font-medium text-gray-500 uppercase">
-                  Net (NGN)
-                </th>
-                <th className="text-left px-6 py-3 text-xs font-medium text-gray-500 uppercase">
-                  Payments
-                </th>
-                <th className="text-left px-6 py-3 text-xs font-medium text-gray-500 uppercase">
-                  Status
-                </th>
-                <th className="text-left px-6 py-3 text-xs font-medium text-gray-500 uppercase">
-                  Date
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-50">
-              {loading ? (
-                <SkeletonTableRows rows={6} cols={7} />
-              ) : settlements.length === 0 ? (
-                <tr>
-                  <td colSpan={7}>
-                    <SettlementsEmptyState />
-                  </td>
-                </tr>
-              ) : (
-                settlements.map((s) => (
-                  <SettlementTableRow
-                    key={s.id}
-                    settlement={s}
-                    onShowPayments={showPayments}
-                  />
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-        {showPagination && (
-          <div className="px-6 py-4 border-t border-gray-100 flex items-center justify-between">
-            <span className="text-sm text-gray-500">
-              Page {page} of {Math.ceil(total / 20)}
-            </span>
-            <div className="flex gap-2">
-              <button
-                data-testid="pagination-prev"
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                disabled={page === 1}
-                className="btn-secondary text-sm px-3 py-1"
-              >
-                Prev
-              </button>
-              <button
-                data-testid="pagination-next"
-                onClick={() => setPage((p) => p + 1)}
-                disabled={page * 20 >= total}
-                className="btn-secondary text-sm px-3 py-1"
-              >
-                Next
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
-
-      <Modal
-        open={paymentsOpen}
-        onClose={() => {
-          setPaymentsOpen(false);
-          setSelectedSettlement(null);
-          setLinkedPayments([]);
-          setPaymentsError('');
-        }}
-        title={
-          selectedSettlement
-            ? `Settlement ${selectedSettlement.id.slice(0, 8)} payments`
-            : 'Settlement payments'
-        }
-        testId="settlement-payments-modal"
-      >
-        {paymentsLoading ? (
-          <p className="text-sm text-gray-500">Loading linked payments…</p>
-        ) : paymentsError ? (
-          <p className="text-sm text-red-600">{paymentsError}</p>
-        ) : linkedPayments.length === 0 ? (
-          <p className="text-sm text-gray-500">
-            No linked payments found for this settlement.
-          </p>
-        ) : (
-          <div className="space-y-2">
-            {linkedPayments.map((p) => (
-              <div
-                key={p.id}
-                className="flex items-center justify-between rounded-lg border border-gray-100 px-3 py-2 text-sm"
-              >
-                <div>
-                  <p className="font-mono text-xs text-gray-700">
-                    {p.reference ?? p.id.slice(0, 8)}
-                  </p>
-                  {p.createdAt ? (
-                    <p className="text-xs text-gray-400">
-                      {formatDate(p.createdAt)}
-                    </p>
-                  ) : null}
-                </div>
-                <div className="text-right">
-                  {typeof p.amountUsd === 'number' ? (
-                    <p className="font-medium text-gray-900">
-                      {formatUsd(p.amountUsd)}
-                    </p>
-                  ) : null}
-                  {p.status ? (
-                    <p className="text-xs text-gray-500 capitalize">
-                      {p.status}
-                    </p>
-                  ) : null}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </Modal>
-    </div>
-  );
-}
+/* … truncated 7252 chars — edit only what you need near the top … */

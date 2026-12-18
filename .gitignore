@@ -9,3 +9,6 @@ npm-debug.log*
 .DS_Store
 
 *storybook.log
+
+# Use pnpm exclusively; ignore npm lockfile
+package-lock.json

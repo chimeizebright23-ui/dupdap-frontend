@@ -66,4 +66,16 @@ describe('PayPage accessibility (WCAG AA assertions)', () => {
     );
     expect(politeRegion).toBeDefined();
   });
+
+  it('marks the active progress step with aria-current="step" and descriptive aria-labels', async () => {
+    render(<PayPage params={{ paymentId: 'ref_1' }} />);
+    await waitFor(() => expect(screen.getByTestId('qr-code')).toBeInTheDocument());
+
+    const currentSteps = document.querySelectorAll('[aria-current="step"]');
+    expect(currentSteps.length).toBe(1);
+
+    const activeStep = currentSteps[0];
+    expect(activeStep).toHaveAttribute('aria-label');
+    expect(activeStep.getAttribute('aria-label')?.trim().length).toBeGreaterThan(0);
+  });
 });

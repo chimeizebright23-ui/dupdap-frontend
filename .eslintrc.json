@@ -10,6 +10,7 @@
     "jsx-a11y/anchor-has-content": "error",
     "no-console": "warn",
     "@typescript-eslint/no-explicit-any": "error",
+    "react-hooks/exhaustive-deps": "warn",
     "import/order": [
       "error",
       {

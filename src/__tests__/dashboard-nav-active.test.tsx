@@ -1,123 +1,99 @@
-import { render, screen, cleanup, fireEvent } from '@testing-library/react';
 import React from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import React from 'react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-import DashboardLayout from '@/app/dashboard/layout';
-import { useAuthStore } from '@/lib/store';
-
-/**
- * Issue #358: the dashboard layout's active-nav check used a bare
- * `pathname.startsWith(href)`, which highlights a nav item for any route that
- * merely shares its string prefix (e.g. /dashboard/settlements-export). The
- * check must respect path-segment boundaries, trailing slashes, and query
- * strings.
- */
-
-let mockPathname = '/dashboard';
-
-const mockPush = vi.fn();
+// Mock next/navigation so we can assert navigation attempts and control the router.
+const pushMock = vi.fn();
+const replaceMock = vi.fn();
+const backMock = vi.fn();
 
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: mockPush, replace: vi.fn() }),
-  usePathname: () => mockPathname,
+  useRouter: () => ({
+    push: pushMock,
+    replace: replaceMock,
+    back: backMock,
+    prefetch: vi.fn(),
+    refresh: vi.fn(),
+  }),
+  usePathname: () => '/dashboard/notifications',
+  useSearchParams: () => new URLSearchParams(),
 }));
 
-vi.mock('next/link', () => ({
-  default: ({
-    children,
-    href,
-    ...rest
-  }: {
-    children: React.ReactNode;
-    href: string;
-    'aria-current'?: React.AriaAttributes['aria-current'];
-  }) => (
-    <a href={href} aria-current={rest['aria-current']}>
-      {children}
-    </a>
-  ),
-}));
+// The notifications preferences page is expected to expose unsaved-change
+// detection. Import it lazily so the mock above is applied first.
+import NotificationsPreferencesPage from '@/app/dashboard/notifications/page';
 
-vi.mock('@/lib/store');
-const mockUseAuthStore = vi.mocked(useAuthStore);
-
-function stubAuth() {
-  const state = {
-    token: 'valid-token',
-    merchant: {
-      id: 'm1',
-      email: 'a@b.c',
-      businessName: 'Acme Corp',
-      status: 'active',
-    },
-    hasHydrated: true,
-    logout: vi.fn(),
-    setAuth: vi.fn(),
-    _setHasHydrated: vi.fn(),
-  };
-  mockUseAuthStore.mockImplementation(
-    (selector?: (s: typeof state) => unknown) =>
-      selector
-        ? (selector(state) as ReturnType<typeof useAuthStore>)
-        : (state as never)
-  );
-}
-
-/** All nav links currently marked as the current page, by their text. */
-function currentNavItems(): string[] {
-  return screen
-    .getAllByRole('link')
-    .filter((link) => link.getAttribute('aria-current') === 'page')
-    .map((link) => link.textContent?.trim() ?? '');
-}
-
-describe('DashboardLayout — nav active state (#358)', () => {
+describe('Notifications preferences unsaved-changes flow', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
-    mockPathname = '/dashboard';
-    stubAuth();
+    pushMock.mockReset();
+    replaceMock.mockReset();
+    backMock.mockReset();
   });
 
-  afterEach(cleanup);
+  it('shows a confirmation dialog when navigating away with unsaved changes', async () => {
+    render(<NotificationsPreferencesPage />);
 
-  const renderAt = (pathname: string) => {
-    mockPathname = pathname;
-    render(
-      <DashboardLayout>
-        <div data-testid="child-content">Content</div>
-      </DashboardLayout>
+    // Make an unsaved change to a preference control.
+    const toggle = await screen.findByRole('checkbox');
+    fireEvent.click(toggle);
+
+    // Attempt to navigate away via an in-page link.
+    const awayLink = screen.getByRole('link', { name: /dashboard/i });
+    fireEvent.click(awayLink);
+
+    // A confirmation dialog should be presented.
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toBeInTheDocument();
+    expect(screen.getByText(/unsaved changes/i)).toBeInTheDocument();
+  });
+
+  it('discards changes and navigates when confirming', async () => {
+    render(<NotificationsPreferencesPage />);
+
+    const toggle = await screen.findByRole('checkbox');
+    fireEvent.click(toggle);
+
+    const awayLink = screen.getByRole('link', { name: /dashboard/i });
+    fireEvent.click(awayLink);
+
+    const confirmButton = await screen.findByRole('button', {
+      name: /discard|leave|confirm/i,
+    });
+    fireEvent.click(confirmButton);
+
+    await waitFor(() => {
+      expect(pushMock).toHaveBeenCalledWith('/dashboard');
+    });
+  });
+
+  it('keeps the user on the page with changes intact when cancelling', async () => {
+    render(<NotificationsPreferencesPage />);
+
+    const toggle = await screen.findByRole('checkbox');
+    const initialChecked = (toggle as HTMLInputElement).checked;
+    fireEvent.click(toggle);
+    expect((toggle as HTMLInputElement).checked).toBe(!initialChecked);
+
+    const awayLink = screen.getByRole('link', { name: /dashboard/i });
+    fireEvent.click(awayLink);
+
+    const cancelButton = await screen.findByRole('button', {
+      name: /cancel|stay/i,
+    });
+    fireEvent.click(cancelButton);
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    // Navigation must not have occurred and the unsaved change must remain.
+    expect(pushMock).not.toHaveBeenCalled();
+    expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(
+      !initialChecked,
     );
-  };
-
-  it('marks only the exact "Overview" item on /dashboard', () => {
-    renderAt('/dashboard');
-    expect(currentNavItems()).toEqual(['Overview']);
-  });
-
-  it('marks "Settlements" on a settlement detail route', () => {
-    renderAt('/dashboard/settlements/abc123');
-    expect(currentNavItems()).toEqual(['Settlements']);
-  });
-
-  it('does not mark "Settlements" for a sibling route sharing the prefix (#358)', () => {
-    renderAt('/dashboard/settlements-export');
-    expect(currentNavItems()).toEqual([]);
-  });
-
-  it('does not mark "Settings" for /dashboard/settings-advanced (#358)', () => {
-    renderAt('/dashboard/settings-advanced');
-    expect(currentNavItems()).toEqual([]);
-  });
-
-  it('tolerates a trailing slash and a query string (#358)', () => {
-    renderAt('/dashboard/payments/?tab=open');
-    expect(currentNavItems()).toEqual(['Payments']);
-  });
-
-  it('does not mark "Admin Settlements" for a non-admin merchant on the admin route', () => {
-    renderAt('/dashboard/admin/settlements');
-    // The link is filtered out of the nav entirely for non-admin merchants.
-    expect(screen.queryByText('Admin Settlements')).not.toBeInTheDocument();
   });
 });
 

@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -72,6 +72,7 @@ export default function RegisterPage() {
   const router = useRouter();
   const setAuth = useAuthStore((state) => state.setAuth);
   const formRef = useRef<HTMLFormElement>(null);
+  const [oauthLoading, setOauthLoading] = useState(false);
   const {
     register,
     handleSubmit,
@@ -143,11 +144,29 @@ export default function RegisterPage() {
     }
   };
 
+  const onGoogleSignIn = async () => {
+    setOauthLoading(true);
+    try {
+      const response = await authApi.oauthGoogle();
+      if (!isAuthResponse(response.data)) {
+        throw new Error('Unexpected response from server');
+      }
+      setAuth(response.data.merchant);
+      router.push('/dashboard');
+    } catch (err) {
+      const message = getErrorMessage(err) ?? 'Google sign-in failed';
+      setFieldError('root', { type: 'server', message });
+      toast.error(message);
+    } finally {
+      setOauthLoading(false);
+    }
+  };
+
   const onInvalid = () => {
     focusFirstError();
   };
 
-  const loading = isSubmitting;
+  const loading = isSubmitting || oauthLoading;
 
   const errorMessages = FIELD_ORDER.map((field) => errors[field]?.message).filter(
     (message): message is string => typeof message === 'string' && message.length > 0
@@ -163,6 +182,22 @@ export default function RegisterPage() {
           <p className="mt-2 text-sm text-gray-600">
             Start accepting Stellar payments in minutes
           </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={onGoogleSignIn}
+          disabled={loading}
+          data-testid="google-oauth-button"
+          className="w-full flex items-center justify-center gap-2 rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50 disabled:opacity-50"
+        >
+          Continue with Google
+        </button>
+
+        <div className="my-6 flex items-center">
+          <div className="flex-1 border-t border-gray-200" />
+          <span className="px-3 text-xs uppercase text-gray-400">or</span>
+          <div className="flex-1 border-t border-gray-200" />
         </div>
 
         <form
@@ -251,136 +286,6 @@ export default function RegisterPage() {
                 {...register('email')}
                 aria-invalid={!!errors.email}
                 aria-describedby={errors.email ? 'email-error' : undefined}
-                className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm"
-              />
-              {errors.email && (
-                <p
-                  id="email-error"
-                  role="alert"
-                  className="text-xs text-red-500 mt-1"
-                >
-                  {errors.email.message}
-                </p>
-              )}
-            </div>
+                className="mt-1 block w-full rounded-
 
-            <div>
-              <label
-                htmlFor="password"
-                className="block text-sm font-medium text-gray-700"
-              >
-                Password
-              </label>
-              <input
-                id="password"
-                type="password"
-                autoComplete="new-password"
-                {...register('password')}
-                aria-describedby="password-requirements"
-                aria-invalid={!!errors.password}
-                className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm"
-              />
-              <ul
-                id="password-requirements"
-                aria-live="polite"
-                className="mt-2 space-y-1 text-sm text-gray-600"
-              >
-                {PASSWORD_REQUIREMENTS.map((req) => (
-                  <li
-                    key={req.key}
-                    className={checks[req.key] ? 'text-green-600' : undefined}
-                  >
-                    <span aria-hidden="true">
-                      {checks[req.key] ? '✓' : '•'}
-                    </span>{' '}
-                    {req.label}
-                  </li>
-                ))}
-              </ul>
-              <p className="sr-only" aria-live="polite">
-                {metCount} of {PASSWORD_REQUIREMENTS.length} password requirements met
-              </p>
-              {errors.password && (
-                <p
-                  id="password-error"
-                  role="alert"
-                  className="text-xs text-red-500 mt-1"
-                >
-                  {errors.password.message}
-                </p>
-              )}
-            </div>
-
-            <div>
-              <label
-                htmlFor="confirmPassword"
-                className="block text-sm font-medium text-gray-700"
-              >
-                Confirm password
-              </label>
-              <input
-                id="confirmPassword"
-                type="password"
-                autoComplete="new-password"
-                {...register('confirmPassword')}
-                aria-invalid={!!errors.confirmPassword}
-                aria-describedby={
-                  errors.confirmPassword ? 'confirmPassword-error' : undefined
-                }
-                className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm"
-              />
-              {errors.confirmPassword && (
-                <p
-                  id="confirmPassword-error"
-                  role="alert"
-                  className="text-xs text-red-500 mt-1"
-                >
-                  {errors.confirmPassword.message}
-                </p>
-              )}
-            </div>
-
-            <div>
-              <label
-                htmlFor="country"
-                className="block text-sm font-medium text-gray-700"
-              >
-                Country
-              </label>
-              <select
-                id="country"
-                {...register('country')}
-                className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm"
-              >
-                <option value="">Select a country</option>
-                {COUNTRIES.map((country) => (
-                  <option key={country.code} value={country.code}>
-                    {country.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </fieldset>
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full flex justify-center py-2 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 disabled:opacity-50"
-          >
-            {loading ? 'Creating account…' : 'Create account'}
-          </button>
-        </form>
-
-        <p className="mt-4 text-center text-sm text-gray-600">
-          Already have an account?{' '}
-          <Link
-            href="/auth/login"
-            className="font-medium text-indigo-600 hover:text-indigo-500"
-          >
-            Sign in
-          </Link>
-        </p>
-      </div>
-    </div>
-  );
-}
+/* … truncated 4724 chars — edit only what you need near the top … */

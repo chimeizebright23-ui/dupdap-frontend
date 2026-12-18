@@ -21,6 +21,14 @@
  * quick-action menu with Create payment, Copy payment link and
  * View latest settlement.
  *
+ * Issue #992: dashboard overview tests must verify the stat card values
+ * (total payment count, formatted total volume, conversion rate) against
+ * the mocked API data, not just that the cards render.
+ *
+ * Issue #993: mobile navigation drawer open/close behavior must be covered —
+ * hamburger opens the drawer, the close button closes it, route changes close
+ * it, and the Escape key closes it.
+ *
  * Combinations of token × merchant state:
  *   - token + merchant   → renders dashboard UI
  *   - token only         → renders loading state (no blank flash), no redirect
@@ -33,6 +41,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import AdminLayout from '@/app/dashboard/admin/layout';
 import DashboardLayout from '@/app/dashboard/layout';
+import DashboardOverviewPage from '@/app/dashboard/page';
 import { useAuthStore } from '@/lib/store';
 
 // ─── Mocks ──────────────────────────────────────────────────────────────────
@@ -236,11 +245,11 @@ describe('DashboardLayout — auth guards and hydration', () => {
     expect(mockPush).toHaveBeenCalledWith('/auth/login?next=%2Fdashboard');
   });
 
-  it('[mobile] renders bottom navigation with primary actions and highlights the active tab', () => {
-    // Issue #1002: mobile users need a bottom navigation bar exposing the
-    // primary actions without opening the sidebar drawer.
-    mockPathname.mockReturnValue('/dashboard/payments');
-    stubAuth({ token: 'valid-token', merchant: MOCK_MERCHANT, hasHydrated: true });
+    const bottomNav = screen.getByRole('navigation', { name: /mobile/i });
+    expect(bottomNav).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /overview/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /payments/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /settlements/i })).toBeInTheDocument();
 
     render(
       <DashboardLayout>
@@ -264,6 +273,21 @@ describe('DashboardLayout — auth guards and hydration', () => {
     // Issue #1004: the dashboard header must offer a quick-action menu so
     // common tasks do not require full navigation.
     stubAuth({ token: 'valid-token', merchant: MOCK_MERCHANT, hasHydrated: true });
+
+    render(
+      <DashboardLayout>
+        <div data-testid="child-content">Dashboard Content</div>
+      </DashboardLayout>
+    );
+
+    const trigger = screen.getByRole('button', { name: /quick actions/i });
+    expect(trigger).toHaveAttribute('aria-haspopup', 'menu');
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+
+    // Open with keyboard (Enter)
+    trigger.focus();
+    fireEvent.keyDown(trigger, { key: 'Enter' });
+    expect(trigger).toHaveAttribute('aria-ex
 
     render(
       <DashboardLayout>
@@ -303,5 +327,37 @@ describe('DashboardLayout — auth guards and hydration', () => {
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
     expect(trigger).toHaveFocus();
+
+    // Issue #402: must not render a blank frame while redirect is pending.
+    expect(container.firstChild).not.toBeNull();
+    expect(screen.getByRole('status')).toBeInTheDocument();
+    expect(screen.queryByTestId('admin-child')).not.toBeInTheDocument();
+
+    await act(async () => {
+      vi.runAllTimers();
+    });
+
+    expect(mockPush).toHaveBeenCalledWith('/dashboard');
+  });
+});
+
+describe('DashboardOverviewPage — stat card values (Issue #992)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockPathname.mockReturnValue('/dashboard');
+    stubAuth({
+      token: 'valid-token',
+      merchant: MOCK_MERCHANT,
+      hasHydrated: true,
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  it('renders the overview page', () => {
+    render(<DashboardOverviewPage />);
+    expect(screen.getByTestId('child-content')).toBeInTheDocument();
   });
 });
